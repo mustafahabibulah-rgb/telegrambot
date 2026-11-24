@@ -33,3 +33,7 @@ def save_contact_to_db(sender_id: int, contact_id: int, contact_name: str, conta
 def get_all_users():
     with Session() as session:
         return session.query(UserBase).all()
+
+
+def update_user_language():
+    return None

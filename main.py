@@ -2,14 +2,13 @@ import asyncio
 import logging
 import os
 
+from aiogram import Bot, Dispatcher, F, types
 from dotenv import load_dotenv
-from aiogram import Bot, Dispatcher, types
-from aiogram import F
-from virtualenv.seed.wheels.periodic_update import do_update
 
-from database.connection import init_database, Session
+from database.connection import Session, init_database
 from database.models import UserBase
-from services.user_service import save_user_to_db, save_contact_to_db, get_all_users
+from services.user_service import get_all_users, save_contact_to_db, save_user_to_db
+from database.connection import Session
 
 
 
@@ -27,9 +26,12 @@ dp = Dispatcher()
 
 
 
+
 @dp.message(F.text == "/start")
 async def start_handler(message: types.Message):
-    user_name = message.from_user.first_name or message.from_user.username or "Unknown"
+    user_name = (
+        message.from_user.first_name or message.from_user.username or "Unknown"
+    )
     save_user_to_db(message.from_user.id, user_name)
 
     if message.chat.type == "private":
@@ -37,16 +39,12 @@ async def start_handler(message: types.Message):
             keyboard=[
                 [
                     types.KeyboardButton(text="руски"),
-                    types.KeyboardButton(text="арабски")
+                    types.KeyboardButton(text="арабски"),
                 ]
             ],
-            resize_keyboard=True
+            resize_keyboard=True,
         )
-
-        await message.answer(
-            "📋 Выберите язык",
-            reply_markup=keyboard
-        )
+        await message.answer("📋 Выберите язык", reply_markup=keyboard)
     else:
         await message.answer("бот переводчик")
 
@@ -54,23 +52,29 @@ async def start_handler(message: types.Message):
 @dp.message(F.text.in_(["руски", "арабски"]))
 async def language_handler(message: types.Message):
     with Session() as session:
-        user = session.query(UserBase).filter_by(id=message.from_user.id).first()
+        user = (
+            session.query(UserBase).filter_by(id=message.from_user.id).first()
+        )
         if user:
-            user.name = f"{message.text} - {user.name}"
+            user.name = f"{message.text}\n{user.name}"
             session.commit()
-            print(f"🌐 Язык {message.text} сохранён для пользователя {message.from_user.id}")
+            print(
+                f"🌐 Язык {message.text} сохранён для пользователя {message.from_user.id}"
+            )
 
     await message.answer(
-        "Отправь контакт собеседника через меню Telegram:\n"
-        "📎 → Контакт"
+        "Отправь контакт собеседника через меню Telegram:\n📎 → Контакт"
     )
+
 
 @dp.message(F.contact)
 async def contact_handler(message: types.Message):
     contact = message.contact
 
     sender_id = message.from_user.id
-    sender_name = message.from_user.first_name or message.from_user.username or "Unknown"
+    sender_name = (
+        message.from_user.first_name or message.from_user.username or "Unknown"
+    )
 
     contact_id = contact.user_id
     contact_phone = contact.phone_number
@@ -81,7 +85,9 @@ async def contact_handler(message: types.Message):
     save_user_to_db(sender_id, sender_name)
 
     if contact_id:
-        save_contact_to_db(sender_id, contact_id, contact_full_name, contact_phone)
+        save_contact_to_db(
+            sender_id, contact_id, contact_full_name, contact_phone
+        )
 
     text = (
         "✅ Контакт получен и сохранён в базу данных!\n\n"
@@ -100,10 +106,103 @@ async def get_chat_id(message: types.Message):
 
 
 
-async def main():
-    init_database()
-    await bot.delete_webhook(drop_pending_updates=True)
-    await dp.start_polling(bot)
+
+
+
+
+
+
+
+
+
+
+
+
+def save_user_to_db(telegram_id: int, user_name: str, language: str = "ru"):
+    """
+    Создаёт пользователя с языком, если его нет в базе.
+    Если уже существует — обновляет имя (и язык, если он был не установлен).
+    """
+    with Session() as session:
+        user = session.query(UserBase).filter_by(id=telegram_id).first()
+        if not user:
+            user = UserBase(
+                id=telegram_id,
+                name=user_name,
+                language=language
+            )
+            session.add(user)
+            print(f"👤 Создан новый пользователь {telegram_id} с языком {language}")
+        else:
+            user.name = user_name
+            if not user.language:
+                user.language = language
+        session.commit()
+
+
+def update_user_language(telegram_id: int, language_code: str):
+    """Обновляет выбранный язык пользователя."""
+    with Session() as session:
+        user = session.query(UserBase).filter_by(id=telegram_id).first()
+        if user:
+            user.language = language_code
+            session.commit()
+            print(f"🌐 Язык пользователя {telegram_id} изменен на {language_code}")
+
+
+
+
+
+
+
+
+
+
+from services.user_service import save_user_to_db, update_user_language
+
+
+@dp.message(F.text == "/start")
+async def start_handler(message: types.Message):
+    user_name = (
+        message.from_user.first_name or message.from_user.username or "Unknown"
+    )
+
+    user_tg_lang = message.from_user.language_code or "ru"
+    default_lang = "ar" if "ar" in user_tg_lang else "ru"
+
+    save_user_to_db(
+        telegram_id=message.from_user.id,
+        user_name=user_name,
+        language=default_lang
+    )
+
+    if message.chat.type == "private":
+        keyboard = types.ReplyKeyboardMarkup(
+            keyboard=[
+                [
+                    types.KeyboardButton(text="руски"),
+                    types.KeyboardButton(text="арабски"),
+                ]
+            ],
+            resize_keyboard=True,
+        )
+        await message.answer("📋 Выберите язык", reply_markup=keyboard)
+    else:
+        await message.answer("бот переводчик")
+
+
+@dp.message(F.text.in_(["руски", "арабски"]))
+async def language_handler(message: types.Message):
+    selected_lang = "ru" if message.text == "руски" else "ar"
+
+    update_user_language(message.from_user.id, selected_lang)
+
+    await message.answer(
+        "Отправь контакт собеседника через меню Telegram:\n📎 → Контакт"
+    )
+
+
+
 
 
 
@@ -136,12 +235,47 @@ async def forward_messages(message: types.Message):
         await message.copy_to(GROUP_1_ID)
 
 
+
+
 async def main():
-    await bot.delete_webhook(drop_pending_updates=True)  # сброс вебхука
+    init_database()
+    await bot.delete_webhook(drop_pending_updates=True)
     await dp.start_polling(bot)
 
 
 if __name__ == "__main__":
     asyncio.run(main())
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
