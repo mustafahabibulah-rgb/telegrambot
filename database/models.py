@@ -1,13 +1,31 @@
 from sqlalchemy import BigInteger, Column, String
-from database.base import Base
 import os
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from database.base import Base
 from sqlalchemy.orm import declarative_base
 
 Base = declarative_base()
+
+
+
+
+
+
+
+
+class UserBase(Base):
+    __tablename__ = "users"
+
+    id = Column(BigInteger, primary_key=True)
+    name = Column(String)
+    language = Column(String, default="ru")
+    phone = Column(String, nullable=True)
+    group_id = Column(BigInteger, nullable=True)  # <-- добавь только эту строку в свой старый класс
+
+    # ... здесь остаются твои старые методы (на 55-90 строках)
+
+
 
 
 
@@ -27,8 +45,7 @@ def init_database():
 
 
 
-class UserBase(Base):
-    __tablename__ = "users"
+
 
     id = Column(BigInteger, primary_key=True, index=True)
     name = Column(String, nullable=True)
