@@ -137,3 +137,4 @@ dmypy.json
 ehthumbs.db
 Thumbs.db
 db/
+*.db
