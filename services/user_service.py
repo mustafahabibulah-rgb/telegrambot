@@ -35,8 +35,8 @@ def get_all_users():
         return session.query(UserBase).all()
 
 
-def update_user_language():
-    return None
+
+
 
 
 
